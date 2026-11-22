@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.min.js" integrity="sha384-G/EV+4j2dNv+tEPo3++6LCgdCROaejBqfUeNjuKAiuXbjrxilcCdDz6ZAVfHWe1Y" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+    <title>Say the Same Word</title>
+</head>
+<body>
+    <div class="container">
+        <div class="row justify-content-center align-items-center vh-100">
+            <div id="menu" class="col text-center game-screen">
+                <h1 class="my-2">Say the Same Word</h1>
+                <input type="text" name="name" id="enter-name" placeholder="Enter name" class="my-2">
+                <br>
+                <button id="play-button" type="button" class="btn btn-primary my-2" disabled>Play</button>
+            </div>
+            <div id="set-room" class="col text-center game-screen d-none">
+                <h1 class="my-2">Give your partner your room number or enter their room.</h1>
+                <p class="my-2 h4">Your room number is <span id="room-number" class="fw-bold">loading</span>.</p>
+                <input type="text" name="name" id="room-id" placeholder="Enter room number" class="my-2">
+                <br>
+                <button id="enter-room" type="button" class="btn btn-primary my-2">Enter Room</button>
+            </div>
+            <div id="wait-for-game" class="col text-center game-screen d-none">
+                <h1 class="my-2">You entered the room. We are now waiting for the game to start.</h1>
+            </div>
+            <div id="type-word" class="col text-center game-screen d-none">
+                <h1 class="my-2">Write a Word</h1>
+                <p id="waiting-for-them" class="my-2 h4">We're waiting for <span class="partner-name" class="fw-bold">placeholder</span> to guess as well.</p>
+                <p id="got-their-answer" class="my-2 h4 d-none">We got an answer from <span class="partner-name" class="fw-bold">placeholder</span>.</p>
+                <input id="guess" type="text" name="name" id="name" placeholder="Write your word here" class="my-2">
+                <br>
+                <button id="guess-word" type="button" class="btn btn-primary my-2" disabled>Submit Word</button>
+                <div id="guesses" class="container">
+                    <div id="guess-title" class="row">
+                        <div class="col">
+                            <h3>Guesses</h3>
+                        </div>
+                    </div>
+                    <div id="guess-subtitle" class="row">
+                        <div class="col">
+                            <h4>Your Guesses</h4>
+                        </div>
+                        <div class="col">
+                            <h4>Their Guesses</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div id="result" class="col text-center game-screen d-none">
+                <h1 class="my-2">You got the same word!</h1>
+                <p class="my-2 h4">Your word was <span id="same-word" class="fw-bold">placeholder</span>.</p>
+                <button id="play-again" type="button" class="btn btn-primary my-2">Play Again</button>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Variables with higher scope
+        let socket = null;
+
+        // Elements
+        const enterName = document.getElementById("enter-name");
+        const playBtn = document.getElementById("play-button");
+        const enterRoomBtn = document.getElementById("enter-room");
+        const gameScreens = document.getElementsByClassName("game-screen");
+        const enterWord = document.getElementById("guess");
+        const guessWordBtn = document.getElementById("guess-word");
+        const waitForThem = document.getElementById("waiting-for-them");
+        const gotTheirAnswer = document.getElementById("got-their-answer");
+        const guesses = document.getElementById("guesses");
+        const playAgain = document.getElementById("play-again");
+
+        // Behavior of button for entering the server
+        enterName.addEventListener("input", () => {
+            playBtn.disabled = enterName.value.trim() === "";
+        });
+
+        playBtn.addEventListener("click", () => {
+            // Nothing happens when button is disabled
+            if (playBtn.disabled) { return; }
+
+            const playerName = enterName.value.trim();
+
+            // Go to game screen for setting room
+            openGameScreen("set-room");
+
+            // Create websocket connection
+            playGame(playerName);
+        });
+
+        // Allow users to guess word
+        enterWord.addEventListener("input", () => {
+            guessWordBtn.disabled = enterWord.value.trim() === "";
+        });
+        guessWordBtn.addEventListener("click", () => {
+            // Do nothing if button is disabled
+            if (guessWordBtn.disabled) { return; }
+
+            // Do nothing if socket is not defined            
+            if (!socket) { return; }
+
+            const word = document.getElementById("guess").value.trim().toLowerCase();
+
+            // Disallow words with spaces
+            if (word.includes(" ")) {
+                alert("Your word cannot have spaces.")
+                return;
+            }
+
+            socket.send(JSON.stringify({
+                "event": "guessWord", 
+                "data": {
+                    "word": word
+                }
+            }))
+
+            // Disable button after sending answer
+            enterWord.disabled = true;
+            guessWordBtn.disabled = true;
+        });
+
+        playAgain.addEventListener("click", () => {
+            openGameScreen("menu");
+        });
+
+        // Function for opening specific screens
+        const openGameScreen = (screenName) => {
+            for (let i = 0; i < gameScreens.length; i++) {
+                gameScreens[i].classList.add("d-none");
+            }
+            document.getElementById(screenName).classList.remove("d-none");
+        }
+
+        // Function for accepting game entries
+        const playGame = (name) => {
+            // Create WebSocket connection.
+            socket = new WebSocket(`ws://${location.host}`);
+
+            // Connection opened
+            socket.addEventListener('open', function (event) {
+                // Send identity
+                const openPayload = { "event": "identity", "data": { "name": name} }
+                socket.send(JSON.stringify(openPayload));
+
+                // Request for room
+                const reqRoomPayload = { "event": "requestRoom" }
+                socket.send(JSON.stringify(reqRoomPayload));
+            });
+
+            // Listen for messages
+            socket.addEventListener('message', function (event) {
+                if (event.data) {
+                    const eventData = JSON.parse(event.data);
+
+                    switch (eventData.event) {
+                        case "requestRoom":
+                            document.getElementById("room-number").innerHTML = eventData.data.room;
+                            break;
+                        case "enterRoom":
+                            if (eventData.data.status === "success") {
+                                openGameScreen("wait-for-game");
+                            } else {
+                                alert("Room not found.")
+                            }
+                            break;
+                        case "roomComplete":
+                            // Show the screen for typing words
+                            openGameScreen("type-word");
+
+                            // Show the partner's name
+                            const partner = eventData.data.room.players.find(
+                                player => player.id != eventData.data.yourID
+                            );
+
+                            const partnerNames = document.getElementsByClassName("partner-name");
+                            for (let i = 0; i < partnerNames.length; i++) {
+                                partnerNames[i].innerHTML = partner.name;
+                            }
+                            break;
+                        case "partnerGuessedWord":
+                            waitForThem.classList.add("d-none");
+                            gotTheirAnswer.classList.remove("d-none")
+                            break;
+                        case "bothPartnersGuessed":
+                            // Record guesses
+                            let yourGuess = eventData.data.players.find(player => player.id == eventData.data.yourId).words.at(-1);
+                            let theirGuess = eventData.data.players.find(player => player.id != eventData.data.yourId).words.at(-1);
+                            addGuesses(yourGuess, theirGuess);
+
+                            // Allow new guesses
+                            enterWord.disabled = false;
+                            guessWordBtn.disabled = false;
+                            waitForThem.classList.remove("d-none");
+                            gotTheirAnswer.classList.add("d-none");
+
+                            enterWord.value = "";
+
+                            // Check for win condition
+                            if (yourGuess === theirGuess) {
+                                openGameScreen("result");
+                                document.getElementById("same-word").innerHTML = yourGuess;
+                                socket.close()
+                            }
+                            break;
+                    }
+                }
+            });
+
+            // Set behavior for when players want to enter a room
+            enterRoomBtn.addEventListener("click", () => {
+                // Do nothing if button is disabled
+                if (enterRoomBtn.disabled) { return; }
+
+                // Request to join the room
+                const roomId = document.getElementById("room-id").value.trim();
+                const enterRoomRequestPayload = { "event": "enterRoom", "data": { "room": { "id": parseInt(roomId) } } };
+                socket.send(JSON.stringify(enterRoomRequestPayload));
+            });
+        }
+
+        const addGuesses = (yourGuess, theirGuess) => {
+            const guessRow = document.createElement("div");
+            guessRow.classList.add("row");
+
+            const yourGuessCol = document.createElement("div");
+            yourGuessCol.classList.add("col");
+            const yourGuessP = document.createElement("p");
+            const yourGuessText = document.createTextNode(yourGuess);
+            
+            yourGuessP.appendChild(yourGuessText);
+            yourGuessCol.appendChild(yourGuessP);
+            guessRow.appendChild(yourGuessCol);
+
+            const theirGuessCol = document.createElement("div");
+            theirGuessCol.classList.add("col");
+            const theirGuessP = document.createElement("p");
+            const theirGuessText = document.createTextNode(theirGuess);
+
+            theirGuessP.appendChild(theirGuessText);
+            theirGuessCol.appendChild(theirGuessP);
+            guessRow.appendChild(theirGuessCol);
+
+            guesses.appendChild(guessRow)
+        }
+    </script>
+</body>
+</html>
