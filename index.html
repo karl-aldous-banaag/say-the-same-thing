@@ -137,7 +137,7 @@
         // Function for accepting game entries
         const playGame = (name) => {
             // Create WebSocket connection.
-            socket = new WebSocket(`ws://${location.host}`);
+            socket = new WebSocket(`wss://${location.host}`);
 
             // Connection opened
             socket.addEventListener('open', function (event) {
