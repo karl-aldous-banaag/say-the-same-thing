@@ -1,7 +1,7 @@
 const express = require('express')
 const app = express()
 const server = require('http').createServer(app);
-const port = 3000;
+const PORT = process.env.PORT || 3000;
 const path = require('path');
 
 const WebSocket = require('ws');
@@ -180,4 +180,4 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-server.listen(port, () => console.log(`Lisening on port ${port}`))
+server.listen(PORT, () => console.log(`Lisening on port ${PORT}`))
