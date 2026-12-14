@@ -80,6 +80,7 @@ wss.on('connection', function connection(ws, request) {
 
                     // Make sure player object is aware of the room it is now in
                     playerMap.get(ws).room = roomMap.get(roomNumber);
+                    console.log(`Room entered: ${roomNumber}`)
 
                     // Notify entry into room
                     ws.send(JSON.stringify({
@@ -178,6 +179,23 @@ wss.on('connection', function connection(ws, request) {
 
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
+});
+
+app.get('/results', (req, res) => {
+    const { roomToWatch } = req.query;
+    const mappedRoom = roomMap.get(parseInt(roomToWatch));
+    if (mappedRoom) {
+        const mappedRoomPlayers = mappedRoom.players;
+        const resultJSON = mappedRoomPlayers.map(player => {
+            return {
+                "name": player.name, 
+                "words": player.words
+            }
+        });
+        res.send(resultJSON);
+    } else {
+        res.status(404).json({ error: 'Not Found' });
+    }
 });
 
 server.listen(PORT, () => console.log(`Lisening on port ${PORT}`))

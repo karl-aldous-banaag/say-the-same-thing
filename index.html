@@ -16,6 +16,10 @@
                 <input type="text" name="name" id="enter-name" placeholder="Enter name" class="my-2">
                 <br>
                 <button id="play-button" type="button" class="btn btn-primary my-2" disabled>Play</button>
+                <h5 class="mt-5">or spectate</h5>
+                <input type="text" name="name" id="enter-room-to-spectate" placeholder="Enter room number" class="my-2">
+                <br>
+                <button id="spectate-button" type="button" class="btn btn-warning my-2" disabled>Spectate</button>
             </div>
             <div id="set-room" class="col text-center game-screen d-none">
                 <h1 class="my-2">Give your partner your room number or enter their room.</h1>
@@ -55,6 +59,23 @@
                 <p class="my-2 h4">Your word was <span id="same-word" class="fw-bold">placeholder</span>.</p>
                 <button id="play-again" type="button" class="btn btn-primary my-2">Play Again</button>
             </div>
+            <div id="spectate-game" class="col text-center game-screen d-none">
+                <div id="watched-guesses" class="container">
+                    <div id="watched-guess-title" class="row">
+                        <div class="col">
+                            <h3>Guesses</h3>
+                        </div>
+                    </div>
+                    <div id="watched-guess-subtitle" class="row">
+                        <div class="col">
+                            <h4>Your Guesses</h4>
+                        </div>
+                        <div class="col">
+                            <h4>Their Guesses</h4>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
     <script>
@@ -63,6 +84,7 @@
 
         // Elements
         const enterName = document.getElementById("enter-name");
+        const enterRoomToSpectate = document.getElementById("enter-room-to-spectate");
         const playBtn = document.getElementById("play-button");
         const enterRoomBtn = document.getElementById("enter-room");
         const gameScreens = document.getElementsByClassName("game-screen");
@@ -72,6 +94,7 @@
         const gotTheirAnswer = document.getElementById("got-their-answer");
         const guesses = document.getElementById("guesses");
         const playAgain = document.getElementById("play-again");
+        const spectateButton = document.getElementById("spectate-button");
 
         // Behavior of button for entering the server
         enterName.addEventListener("input", () => {
@@ -89,6 +112,71 @@
 
             // Create websocket connection
             playGame(playerName);
+        });
+
+        enterRoomToSpectate.addEventListener("input", () => {
+            spectateButton.disabled = enterRoomToSpectate.value.trim() === "";
+        });
+
+        function updateWatchedGuesses(guesses) {
+            const subtitles = document.querySelectorAll(
+                "#watched-guess-subtitle h4"
+            );
+
+            const guessColumns = document.querySelectorAll(
+                "#watched-guess-subtitle .col"
+            );
+
+            guesses.forEach((guess, index) => {
+                const column = guessColumns[index];
+
+                // Update the name
+                subtitles[index].textContent = guess.name;
+
+                // Overwrite the guesses
+                column.innerHTML = `
+                    <h4>${guess.name}</h4>
+                    <ul>
+                        ${guess.words.map(word => `<li>${word}</li>`).join("")}
+                    </ul>
+                `;
+            });
+        }
+
+        spectateButton.addEventListener("click", () => {
+            // Nothing happens when button is disabled
+            if (spectateButton.disabled) { return; }
+
+            const roomToSpectateId = enterRoomToSpectate.value.trim();
+            sessionStorage.setItem("to-sepctate", roomToSpectateId);
+
+            // Go to specator screen
+            openGameScreen("spectate-game");
+            let workedAWhileAgo = false;
+
+            const spectateInterval = setInterval(() => {
+                if (sessionStorage.getItem("to-sepctate") === roomToSpectateId) {
+                    fetch(`${location.href}results?roomToWatch=${roomToSpectateId}`)
+                        .then(resp => resp.json())
+                        .then(res => {
+                            console.log(res);
+                            updateWatchedGuesses(res);
+                            workedAWhileAgo = true;
+                        })
+                        .catch(err => {
+                            if (!workedAWhileAgo) {
+                                console.log(err);
+                                alert("Room not found.");
+                                clearInterval(spectateInterval);
+                                openGameScreen("menu");
+                            } else {
+                                clearInterval(spectateInterval);
+                            }
+                        });
+                } else {
+                    clearInterval(spectateInterval);
+                }
+            }, 3000);
         });
 
         // Allow users to guess word
@@ -137,7 +225,7 @@
         // Function for accepting game entries
         const playGame = (name) => {
             // Create WebSocket connection.
-            socket = new WebSocket(`wss://${location.host}`);
+            socket = new WebSocket(`ws://${location.host}`);
 
             // Connection opened
             socket.addEventListener('open', function (event) {
